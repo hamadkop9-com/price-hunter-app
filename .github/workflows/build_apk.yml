@@ -32,7 +32,7 @@ jobs:
           set -o pipefail
           ./gradlew assembleDebug --no-daemon 2>&1 | tee build.log || (
             echo "=== ERROR SUMMARY ==="
-            grep -nE "FAILURE:|What went wrong:|Execution failed|error:|Exception|Caused by:|Could not resolve" build.log | tail -n 35
+            grep -nE "FAILURE:|What went wrong:|Execution failed|error:|Exception|Caused by:|Could not resolve|compileSdk|aarMetadata|requires" build.log | tail -n 40
             exit 1
           )
 

@@ -48,6 +48,8 @@ public class MainActivity extends AppCompatActivity {
     private MaterialButton btnAnalyze, btnPaste, btnServerSettings, btnShareDeal, btnOpenStore;
     private LinearProgressIndicator progressBar;
     private TextView tvStatus, tvStoreName, tvBadge, tvProductTitle, tvCurrentPrice, tvMinPrice, tvAvgPrice, tvMaxPrice, tvAdvice;
+    private TextView tvDealScore, tvScoreConfidence;
+    private LinearProgressIndicator scoreProgress;
     private ImageView ivProductImage;
     private MaterialCardView cardResult;
     private LinearLayout screenScan, screenWatchlist, screenDeals, watchlistContainer, dealsContainer;
@@ -104,6 +106,9 @@ public class MainActivity extends AppCompatActivity {
         tvAvgPrice = findViewById(R.id.tvAvgPrice);
         tvMaxPrice = findViewById(R.id.tvMaxPrice);
         tvAdvice = findViewById(R.id.tvAdvice);
+        tvDealScore = findViewById(R.id.tvDealScore);
+        tvScoreConfidence = findViewById(R.id.tvScoreConfidence);
+        scoreProgress = findViewById(R.id.scoreProgress);
 
         screenScan = findViewById(R.id.screenScan);
         screenWatchlist = findViewById(R.id.screenWatchlist);
@@ -192,6 +197,7 @@ public class MainActivity extends AppCompatActivity {
                 String extractedUrl = extractUrl(sharedText);
                 etProductUrl.setText(extractedUrl != null ? extractedUrl : sharedText.trim());
                 Toast.makeText(this, "تم استلام الرابط جاهز للفحص 🔗", Toast.LENGTH_SHORT).show();
+                sendAnalyzeRequest();
             }
         }
     }
@@ -277,8 +283,8 @@ public class MainActivity extends AppCompatActivity {
 
         String badge = analysis != null ? analysis.optString("badge", "سعر عادي") : "سعر عادي";
         double avg = analysis != null ? analysis.optDouble("average_price", price) : price;
-        double min = analysis != null ? analysis.optDouble("min_price", price) : price;
-        double max = analysis != null ? analysis.optDouble("max_price", price) : price;
+        double min = analysis != null ? analysis.optDouble("lowest_price", analysis.optDouble("min_price", price)) : price;
+        double max = analysis != null ? analysis.optDouble("highest_price", analysis.optDouble("max_price", price)) : price;
         String advice = analysis != null ? analysis.optString("advice", "") : "";
 
         tvStoreName.setText("🏪 " + store);
@@ -289,11 +295,28 @@ public class MainActivity extends AppCompatActivity {
         tvMaxPrice.setText(String.format(Locale.US, "أعلى: %.0f", max));
         tvAdvice.setText("💡 " + advice);
 
+        int dealScore = analysis != null ? analysis.optInt("deal_score", -1) : -1;
+        int coverage = analysis != null ? analysis.optInt("data_coverage", 0) : 0;
+        String scoreLabel = analysis != null ? analysis.optString("deal_score_label", "بانتظار بيانات إضافية") : "بانتظار بيانات إضافية";
+        if (dealScore >= 0) {
+            tvDealScore.setText("🎯 تقييم الصفقة: " + dealScore + "/100 — " + scoreLabel);
+            scoreProgress.setProgress(Math.max(0, Math.min(100, dealScore)));
+        } else {
+            tvDealScore.setText("🎯 تقييم الصفقة: نجمع بيانات الأسعار");
+            scoreProgress.setProgress(0);
+        }
+        boolean comparisonAvailable = analysis != null
+                && analysis.optBoolean("store_comparison_available", false);
+        String comparisonText = comparisonAvailable
+                ? "مقارنة المتاجر متاحة"
+                : "مقارنة المتاجر غير متاحة بعد";
+        tvScoreConfidence.setText("تغطية عوامل التحليل: " + coverage + "% | " + comparisonText);
+
         tvBadge.setText(badge);
         if (badge.contains("وهمي") || badge.contains("مرتفع") || badge.contains("تحذير")) {
             tvBadge.setBackgroundColor(Color.parseColor("#FFEBEE"));
             tvBadge.setTextColor(Color.parseColor("#C62828"));
-        } else if (badge.contains("ممتاز") || badge.contains("حقيقي") || badge.contains("خطأ") || badge.contains("أقل")) {
+        } else if (badge.contains("ممتاز") || badge.contains("حقيقي") || badge.contains("خطأ") || badge.contains("أقل") || badge.contains("صفقة")) {
             tvBadge.setBackgroundColor(Color.parseColor("#E8F5E9"));
             tvBadge.setTextColor(Color.parseColor("#2E7D32"));
         } else {
@@ -308,7 +331,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         lastAnalyzedUrl = productUrl;
-        lastShareSummary = "🎯 صائد العروض الذكي:\n📦 " + title + "\n💰 السعر: " + price + " ج (" + badge + ")\n🔗 " + productUrl;
+        lastShareSummary = "🎯 صائد العروض الذكي:\n📦 " + title + "\n💰 السعر: " + price + " ج (" + badge + ")" + (dealScore >= 0 ? "\n⭐ تقييم الصفقة: " + dealScore + "/100" : "") + "\n🔗 " + productUrl;
         cardResult.setVisibility(View.VISIBLE);
     }
 

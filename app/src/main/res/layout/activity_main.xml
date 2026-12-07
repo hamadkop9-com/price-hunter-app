@@ -242,6 +242,38 @@
                                 android:textStyle="bold" />
                         </LinearLayout>
 
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:background="#F3F6FA"
+                            android:orientation="vertical"
+                            android:padding="12dp">
+                            <TextView
+                                android:id="@+id/tvDealScore"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="🎯 تقييم الصفقة"
+                                android:textColor="#172B4D"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+                            <com.google.android.material.progressindicator.LinearProgressIndicator
+                                android:id="@+id/scoreProgress"
+                                android:layout_width="match_parent"
+                                android:layout_height="8dp"
+                                android:layout_marginTop="8dp"
+                                android:max="100"
+                                android:progress="0" />
+                            <TextView
+                                android:id="@+id/tvScoreConfidence"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:text="تغطية البيانات"
+                                android:textColor="#546E7A"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
                         <TextView
                             android:id="@+id/tvAdvice"
                             android:layout_width="match_parent"

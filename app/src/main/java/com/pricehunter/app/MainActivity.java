@@ -11,6 +11,7 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -18,6 +19,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.bumptech.glide.Glide;
+import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
@@ -45,10 +47,11 @@ public class MainActivity extends AppCompatActivity {
     private TextInputEditText etProductUrl, etTargetPrice;
     private MaterialButton btnAnalyze, btnPaste, btnServerSettings, btnShareDeal, btnOpenStore;
     private LinearProgressIndicator progressBar;
-    private TextView tvStatus, tvStoreName, tvBadge, tvProductTitle, tvCurrentPrice, tvMinPrice, tvAvgPrice, tvMaxPrice, tvAdvice, btnClearHistory;
+    private TextView tvStatus, tvStoreName, tvBadge, tvProductTitle, tvCurrentPrice, tvMinPrice, tvAvgPrice, tvMaxPrice, tvAdvice;
     private ImageView ivProductImage;
     private MaterialCardView cardResult;
-    private LinearLayout layoutHistorySection, historyContainer;
+    private LinearLayout screenScan, screenWatchlist, screenDeals, watchlistContainer, dealsContainer;
+    private BottomNavigationView bottomNav;
 
     private SharedPreferences prefs;
     private String lastAnalyzedUrl = "";
@@ -68,18 +71,18 @@ public class MainActivity extends AppCompatActivity {
             prefs = getSharedPreferences("PriceHunterPrefs", MODE_PRIVATE);
             initViews();
             setupListeners();
-            renderHistory();
             handleIncomingShareIntent(getIntent());
         } catch (Throwable t) {
             TextView errTv = new TextView(this);
             errTv.setText("CRASH:\n" + android.util.Log.getStackTraceString(t));
             errTv.setTextIsSelectable(true);
             errTv.setPadding(32, 64, 32, 32);
-            android.widget.ScrollView sv = new android.widget.ScrollView(this);
+            ScrollView sv = new ScrollView(this);
             sv.addView(errTv);
             setContentView(sv);
         }
     }
+
     private void initViews() {
         etProductUrl = findViewById(R.id.etProductUrl);
         etTargetPrice = findViewById(R.id.etTargetPrice);
@@ -102,9 +105,12 @@ public class MainActivity extends AppCompatActivity {
         tvMaxPrice = findViewById(R.id.tvMaxPrice);
         tvAdvice = findViewById(R.id.tvAdvice);
 
-        layoutHistorySection = findViewById(R.id.layoutHistorySection);
-        historyContainer = findViewById(R.id.historyContainer);
-        btnClearHistory = findViewById(R.id.btnClearHistory);
+        screenScan = findViewById(R.id.screenScan);
+        screenWatchlist = findViewById(R.id.screenWatchlist);
+        screenDeals = findViewById(R.id.screenDeals);
+        watchlistContainer = findViewById(R.id.watchlistContainer);
+        dealsContainer = findViewById(R.id.dealsContainer);
+        bottomNav = findViewById(R.id.bottomNav);
     }
 
     private void setupListeners() {
@@ -139,12 +145,17 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        btnClearHistory.setOnClickListener(v -> {
-            prefs.edit().remove("history_list").apply();
-            renderHistory();
+        bottomNav.setOnItemSelectedListener(item -> {
+            int id = item.getItemId();
+            screenScan.setVisibility(id == R.id.nav_scan ? View.VISIBLE : View.GONE);
+            screenWatchlist.setVisibility(id == R.id.nav_watchlist ? View.VISIBLE : View.GONE);
+            screenDeals.setVisibility(id == R.id.nav_deals ? View.VISIBLE : View.GONE);
+
+            if (id == R.id.nav_watchlist) loadWatchlist();
+            if (id == R.id.nav_deals) loadDeals();
+            return true;
         });
     }
-
     private void showServerDialog() {
         String currentServer = prefs.getString("server_url", "http://127.0.0.1:8000");
         EditText input = new EditText(this);
@@ -165,6 +176,7 @@ public class MainActivity extends AppCompatActivity {
                 .setNegativeButton("إلغاء", null)
                 .show();
     }
+
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
@@ -176,6 +188,7 @@ public class MainActivity extends AppCompatActivity {
         if (intent != null && Intent.ACTION_SEND.equals(intent.getAction()) && "text/plain".equals(intent.getType())) {
             String sharedText = intent.getStringExtra(Intent.EXTRA_TEXT);
             if (sharedText != null) {
+                bottomNav.setSelectedItemId(R.id.nav_scan);
                 String extractedUrl = extractUrl(sharedText);
                 etProductUrl.setText(extractedUrl != null ? extractedUrl : sharedText.trim());
                 Toast.makeText(this, "تم استلام الرابط جاهز للفحص 🔗", Toast.LENGTH_SHORT).show();
@@ -198,16 +211,16 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        setLoadingState(true);
+        btnAnalyze.setEnabled(false);
+        btnAnalyze.setText("جاري التحليل...");
+        progressBar.setVisibility(View.VISIBLE);
         tvStatus.setVisibility(View.GONE);
         cardResult.setVisibility(View.GONE);
 
         try {
             JSONObject bodyJson = new JSONObject();
             bodyJson.put("url", productUrl);
-            if (!targetStr.isEmpty()) {
-                bodyJson.put("target_price", Double.parseDouble(targetStr));
-            }
+            if (!targetStr.isEmpty()) bodyJson.put("target_price", Double.parseDouble(targetStr));
 
             RequestBody body = RequestBody.create(bodyJson.toString(), MediaType.get("application/json; charset=utf-8"));
             Request request = new Request.Builder().url(baseUrl + "/api/analyze-and-track").post(body).build();
@@ -216,8 +229,9 @@ public class MainActivity extends AppCompatActivity {
                 @Override
                 public void onFailure(Call call, IOException e) {
                     runOnUiThread(() -> {
-                        setLoadingState(false);
-                        showError("❌ تعذر الاتصال بالسيرفر (" + baseUrl + ")\nتأكد من تشغيل السيرفر ثم حاول مجدداً.");
+                        resetScanUi();
+                        tvStatus.setText("❌ تعذر الاتصال بالسيرفر (" + baseUrl + ")");
+                        tvStatus.setVisibility(View.VISIBLE);
                     });
                 }
 
@@ -225,34 +239,40 @@ public class MainActivity extends AppCompatActivity {
                 public void onResponse(Call call, Response response) throws IOException {
                     String respStr = response.body() != null ? response.body().string() : "";
                     runOnUiThread(() -> {
-                        setLoadingState(false);
+                        resetScanUi();
                         if (!response.isSuccessful()) {
-                            showError("⚠️ خطأ من السيرفر (" + response.code() + "):\n" + respStr);
+                            tvStatus.setText("⚠️ خطأ من السيرفر (" + response.code() + "):\n" + respStr);
+                            tvStatus.setVisibility(View.VISIBLE);
                             return;
                         }
                         try {
-                            JSONObject json = new JSONObject(respStr);
-                            displayResult(json, productUrl);
-                            saveToHistory(json, productUrl);
+                            displayResult(new JSONObject(respStr), productUrl);
                         } catch (Exception ex) {
-                            showError("❌ خطأ في قراءة البيانات:\n" + ex.getMessage());
+                            tvStatus.setText("❌ خطأ في قراءة البيانات: " + ex.getMessage());
+                            tvStatus.setVisibility(View.VISIBLE);
                         }
                     });
                 }
             });
         } catch (Exception e) {
-            setLoadingState(false);
-            showError("❌ خطأ في الطلب:\n" + e.getMessage());
+            resetScanUi();
+            tvStatus.setText("❌ خطأ: " + e.getMessage());
+            tvStatus.setVisibility(View.VISIBLE);
         }
     }
+    private void resetScanUi() {
+        btnAnalyze.setEnabled(true);
+        btnAnalyze.setText("🔍 فحص وتحليل السعر الآن");
+        progressBar.setVisibility(View.GONE);
+    }
+
     private void displayResult(JSONObject json, String productUrl) {
         JSONObject prod = json.optJSONObject("product");
         JSONObject analysis = json.optJSONObject("analysis");
 
         String title = prod != null ? prod.optString("title", "منتج غير معروف") : "منتج غير معروف";
         String store = prod != null ? prod.optString("store", "متجر إلكتروني") : "متجر إلكتروني";
-        String imageUrl = prod != null ? prod.optString("image_url", "") : "";
-        if (imageUrl.isEmpty() && prod != null) imageUrl = prod.optString("image", "");
+        String imageUrl = prod != null ? prod.optString("image", "") : "";
         double price = prod != null ? prod.optDouble("price", 0) : 0;
 
         String badge = analysis != null ? analysis.optString("badge", "سعر عادي") : "سعر عادي";
@@ -292,77 +312,162 @@ public class MainActivity extends AppCompatActivity {
         cardResult.setVisibility(View.VISIBLE);
     }
 
-    private void saveToHistory(JSONObject json, String url) {
-        try {
-            JSONObject prod = json.optJSONObject("product");
-            JSONObject analysis = json.optJSONObject("analysis");
-            if (prod == null) return;
+    private void loadWatchlist() {
+        String baseUrl = prefs.getString("server_url", "http://127.0.0.1:8000");
+        watchlistContainer.removeAllViews();
+        TextView loading = new TextView(this);
+        loading.setText("⏳ جاري تحميل قائمة المراقبة...");
+        watchlistContainer.addView(loading);
 
-            JSONObject item = new JSONObject();
-            item.put("title", prod.optString("title", "منتج"));
-            item.put("price", prod.optDouble("price", 0));
-            item.put("badge", analysis != null ? analysis.optString("badge", "-") : "-");
-            item.put("url", url);
-
-            JSONArray arr = new JSONArray(prefs.getString("history_list", "[]"));
-            JSONArray updated = new JSONArray();
-            updated.put(item);
-
-            for (int i = 0; i < arr.length() && updated.length() < 8; i++) {
-                JSONObject existing = arr.getJSONObject(i);
-                if (!existing.optString("url").equals(url)) updated.put(existing);
+        Request req = new Request.Builder().url(baseUrl + "/api/products").get().build();
+        client.newCall(req).enqueue(new Callback() {
+            @Override
+            public void onFailure(Call call, IOException e) {
+                runOnUiThread(() -> loading.setText("❌ تعذر الاتصال بالسيرفر."));
             }
-            prefs.edit().putString("history_list", updated.toString()).apply();
-            renderHistory();
-        } catch (Exception ignored) {}
+
+            @Override
+            public void onResponse(Call call, Response response) throws IOException {
+                String body = response.body() != null ? response.body().string() : "{}";
+                runOnUiThread(() -> renderProductList(watchlistContainer, body, "products", true));
+            }
+        });
     }
 
-    private void renderHistory() {
+    private void loadDeals() {
+        String baseUrl = prefs.getString("server_url", "http://127.0.0.1:8000");
+        dealsContainer.removeAllViews();
+        TextView loading = new TextView(this);
+        loading.setText("⏳ جاري البحث عن أقوى العروض...");
+        dealsContainer.addView(loading);
+
+        Request req = new Request.Builder().url(baseUrl + "/api/deals").get().build();
+        client.newCall(req).enqueue(new Callback() {
+            @Override
+            public void onFailure(Call call, IOException e) {
+                runOnUiThread(() -> loading.setText("❌ تعذر الاتصال بالسيرفر."));
+            }
+
+            @Override
+            public void onResponse(Call call, Response response) throws IOException {
+                String body = response.body() != null ? response.body().string() : "{}";
+                runOnUiThread(() -> renderProductList(dealsContainer, body, "deals", false));
+            }
+        });
+    }
+    private void renderProductList(LinearLayout container, String jsonStr, String arrayKey, boolean allowDelete) {
+        container.removeAllViews();
         try {
-            JSONArray arr = new JSONArray(prefs.getString("history_list", "[]"));
-            historyContainer.removeAllViews();
-            if (arr.length() == 0) {
-                layoutHistorySection.setVisibility(View.GONE);
+            JSONArray arr = new JSONObject(jsonStr).optJSONArray(arrayKey);
+            if (arr == null || arr.length() == 0) {
+                TextView empty = new TextView(this);
+                empty.setText(allowDelete ? "لا توجد منتجات في قائمة المراقبة حالياً." : "لا توجد انخفاضات في الأسعار بعد، استمر بالمراقبة!");
+                empty.setPadding(16, 32, 16, 32);
+                container.addView(empty);
                 return;
             }
-            layoutHistorySection.setVisibility(View.VISIBLE);
+
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject item = arr.getJSONObject(i);
+                int id = item.optInt("id");
+                String title = item.optString("title", "منتج");
+                String store = item.optString("store", "");
+                String img = item.optString("image", "");
+                String url = item.optString("url", "");
+                double price = item.optDouble("current_price", 0);
+                double maxPrice = item.optDouble("max_price", price);
+
                 MaterialCardView card = new MaterialCardView(this);
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                params.setMargins(0, 0, 0, 16);
-                card.setLayoutParams(params);
-                card.setRadius(24f);
-                card.setCardElevation(2f);
+                lp.setMargins(0, 0, 0, 20);
+                card.setLayoutParams(lp);
+                card.setRadius(28f);
+                card.setCardElevation(3f);
                 card.setCardBackgroundColor(Color.WHITE);
 
-                TextView tv = new TextView(this);
-                tv.setPadding(32, 24, 32, 24);
-                tv.setText("📦 " + item.optString("title") + "\n💰 " + item.optDouble("price") + " ج  |  🏷️ " + item.optString("badge"));
-                tv.setTextColor(Color.parseColor("#263238"));
-                tv.setTextSize(13f);
-                tv.setMaxLines(2);
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setPadding(24, 24, 24, 24);
 
-                String url = item.optString("url");
-                card.addView(tv);
+                ImageView iv = new ImageView(this);
+                iv.setLayoutParams(new LinearLayout.LayoutParams(150, 150));
+                if (!img.isEmpty() && !img.equals("null")) {
+                    Glide.with(this).load(img).placeholder(android.R.drawable.ic_menu_gallery).into(iv);
+                } else {
+                    iv.setImageResource(android.R.drawable.ic_menu_gallery);
+                }
+
+                LinearLayout info = new LinearLayout(this);
+                info.setOrientation(LinearLayout.VERTICAL);
+                LinearLayout.LayoutParams infoLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                infoLp.setMargins(20, 0, 20, 0);
+                info.setLayoutParams(infoLp);
+
+                TextView tvT = new TextView(this);
+                tvT.setText(title);
+                tvT.setMaxLines(2);
+                tvT.setTextColor(Color.BLACK);
+                tvT.setTextSize(14f);
+
+                TextView tvP = new TextView(this);
+                String priceLine = String.format(Locale.US, "💰 %.2f ج (%s)", price, store);
+                if (maxPrice > price) {
+                    priceLine += String.format(Locale.US, "\n🔥 انخفض من %.0f ج!", maxPrice);
+                    tvP.setTextColor(Color.parseColor("#2E7D32"));
+                } else {
+                    tvP.setTextColor(Color.parseColor("#1A237E"));
+                }
+                tvP.setText(priceLine);
+                tvP.setTextSize(13f);
+
+                info.addView(tvT);
+                info.addView(tvP);
+
+                row.addView(iv);
+                row.addView(info);
+
+                if (allowDelete) {
+                    TextView btnDel = new TextView(this);
+                    btnDel.setText("🗑️");
+                    btnDel.setTextSize(18f);
+                    btnDel.setPadding(16, 16, 16, 16);
+                    btnDel.setOnClickListener(v -> deleteProductFromServer(id));
+                    row.addView(btnDel);
+                }
+
+                card.addView(row);
                 card.setOnClickListener(v -> {
+                    bottomNav.setSelectedItemId(R.id.nav_scan);
                     etProductUrl.setText(url);
                     sendAnalyzeRequest();
                 });
-                historyContainer.addView(card);
+
+                container.addView(card);
             }
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            TextView err = new TextView(this);
+            err.setText("خطأ في العرض: " + e.getMessage());
+            container.addView(err);
+        }
     }
 
-    private void setLoadingState(boolean isLoading) {
-        btnAnalyze.setEnabled(!isLoading);
-        btnAnalyze.setText(isLoading ? "جاري التحليل..." : "🔍 فحص وتحليل السعر الآن");
-        progressBar.setVisibility(isLoading ? View.VISIBLE : View.GONE);
-    }
+    private void deleteProductFromServer(int productId) {
+        String baseUrl = prefs.getString("server_url", "http://127.0.0.1:8000");
+        Request req = new Request.Builder().url(baseUrl + "/api/products/" + productId).delete().build();
+        client.newCall(req).enqueue(new Callback() {
+            @Override
+            public void onFailure(Call call, IOException e) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "فشل الحذف", Toast.LENGTH_SHORT).show());
+            }
 
-    private void showError(String msg) {
-        tvStatus.setText(msg);
-        tvStatus.setVisibility(View.VISIBLE);
+            @Override
+            public void onResponse(Call call, Response response) {
+                runOnUiThread(() -> {
+                    Toast.makeText(MainActivity.this, "تم حذف المنتج من المراقبة 🗑️", Toast.LENGTH_SHORT).show();
+                    loadWatchlist();
+                });
+            }
+        });
     }
 }

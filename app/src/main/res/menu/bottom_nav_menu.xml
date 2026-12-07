@@ -1,0 +1,5 @@
+<menu xmlns:android="http://schemas.https://android.com">
+    <item android:id="@+id/nav_scan" android:icon="@android:drawable/ic_menu_search" android:title="الفحص الذكي" />
+    <item android:id="@+id/nav_watchlist" android:icon="@android:drawable/ic_menu_view" android:title="قائمة المراقبة" />
+    <item android:id="@+id/nav_deals" android:icon="@android:drawable/ic_menu_sort_by_size" android:title="أقوى العروض" />
+</menu>

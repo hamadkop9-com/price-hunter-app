@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="16dp"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="صائد العروض الذكي"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="12dp" />
+
+        <EditText
+            android:id="@+id/etServerUrl"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="رابط السيرفر مثال: http://127.0.0.1:8000"
+            android:text="http://127.0.0.1:8000"
+            android:inputType="textUri"
+            android:layout_marginBottom="10dp" />
+
+        <EditText
+            android:id="@+id/etProductUrl"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="ضع رابط المنتج هنا أو شاركه من التطبيق"
+            android:inputType="textUri"
+            android:layout_marginBottom="10dp" />
+
+        <EditText
+            android:id="@+id/etTargetPrice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="السعر المستهدف اختياري مثال: 1500"
+            android:inputType="numberDecimal"
+            android:layout_marginBottom="14dp" />
+
+        <Button
+            android:id="@+id/btnAnalyze"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="تحليل ومراقبة السعر"
+            android:layout_marginBottom="16dp" />
+
+        <TextView
+            android:id="@+id/tvResult"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="النتيجة ستظهر هنا..."
+            android:textSize="15sp"
+            android:padding="12dp"
+            android:background="#1A888888" />
+
+    </LinearLayout>
+</ScrollView>

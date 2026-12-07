@@ -32,7 +32,12 @@ jobs:
           set -o pipefail
           ./gradlew assembleDebug --no-daemon 2>&1 | tee build.log || (
             echo "=== ERROR SUMMARY ==="
-            grep -nE "FAILURE:|What went wrong:|Execution failed|error:|Exception|Caused by:|Could not resolve|compileSdk|aarMetadata|requires" build.log | tail -n 40
+            echo "===== COMPLETE GRADLE ERROR ====="
+            sed -n '/What went wrong:/,/^\* Try:/p' build.log
+            echo "===== AAR METADATA DETAILS ====="
+            grep -n -B 8 -A 12 -E "AAR metadata|requires a dependency|requires libraries|requires compileSdk|minimum compileSdk|checkDebugAarMetadata" build.log || true
+            echo "===== BUILD LOG END ====="
+            tail -n 100 build.log
             exit 1
           )
 

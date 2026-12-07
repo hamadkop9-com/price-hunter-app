@@ -41,6 +41,15 @@ jobs:
             exit 1
           )
 
+      - name: Upload Complete Gradle Log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: complete-gradle-build-log
+          path: build.log
+          if-no-files-found: warn
+          retention-days: 3
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:

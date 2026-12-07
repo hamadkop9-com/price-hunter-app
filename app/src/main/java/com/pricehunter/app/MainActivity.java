@@ -298,7 +298,7 @@ public class MainActivity extends AppCompatActivity {
                     runOnUiThread(() -> {
                         resetScanUi();
                         if (!response.isSuccessful()) {
-                            tvStatus.setText("⚠️ خطأ من السيرفر (" + response.code() + "):\n" + respStr);
+                            String msg = respStr; try { msg = new JSONObject(respStr).optString("detail", respStr); } catch (Exception ignored) {} tvStatus.setText("⚠️ تنبيه (" + response.code() + "):\n" + msg);
                             tvStatus.setVisibility(View.VISIBLE);
                             return;
                         }
@@ -410,6 +410,35 @@ public class MainActivity extends AppCompatActivity {
         }
         if (chartView != null) chartView.setPrices(pts);
         if (tvHistoryLog != null) tvHistoryLog.setText(pts.isEmpty() ? "" : sb.toString().trim());
+        int pid = json.optInt("product_id", -1);
+        double tp = json.isNull("target_price") ? 0 : json.optDouble("target_price", 0);
+        LinearLayout box = (LinearLayout) cardResult.getChildAt(0);
+        View old = box.findViewWithTag("tbox"); if (old != null) box.removeView(old);
+        LinearLayout tb = new LinearLayout(this); tb.setTag("tbox"); tb.setOrientation(LinearLayout.VERTICAL); tb.setPadding(22, 16, 22, 16);
+        TextView tvT = new TextView(this);
+        if (tp > 0 && price <= tp) { tb.setBackgroundColor(Color.parseColor("#E8F5E9")); tvT.setTextColor(Color.parseColor("#1B5E20")); tvT.setText(String.format(Locale.US, "🎉 السعر وصل للهدف! (%.2f ج)", tp)); }
+        else if (tp > 0) { tb.setBackgroundColor(Color.parseColor("#FFF8E1")); tvT.setTextColor(Color.parseColor("#E65100")); tvT.setText(String.format(Locale.US, "🎯 الهدف: %.2f ج (متبقي %.2f ج)", tp, price - tp)); }
+        else { tb.setBackgroundColor(Color.parseColor("#EEF2FF")); tvT.setTextColor(Color.parseColor("#1E3A8A")); tvT.setText("🎯 لم يُحدد سعر مستهدف بعد"); }
+        tb.addView(tvT);
+        if (pid > 0) {
+            TextView ed = new TextView(this); ed.setText("✏️ تعديل السعر المستهدف"); ed.setTextColor(Color.parseColor("#1D4ED8")); ed.setPadding(0, 10, 0, 0);
+            ed.setOnClickListener(v -> {
+                EditText in = new EditText(this); in.setInputType(8194); if (tp > 0) in.setText(String.format(Locale.US, "%.0f", tp));
+                new AlertDialog.Builder(this).setTitle("🎯 السعر المستهدف").setView(in).setPositiveButton("حفظ", (d, w) -> {
+                    String s = in.getText().toString().trim(); Double nv = s.isEmpty() ? null : Double.parseDouble(s);
+                    try {
+                        JSONObject p = new JSONObject(); p.put("target_price", nv == null ? JSONObject.NULL : nv);
+                        String u = prefs.getString("server_url", "http://127.0.0.1:8000") + "/api/products/" + pid + "/target";
+                        client.newCall(new Request.Builder().url(u).patch(RequestBody.create(p.toString(), MediaType.parse("application/json"))).build()).enqueue(new Callback() {
+                            @Override public void onFailure(Call c, IOException e) {}
+                            @Override public void onResponse(Call c, Response r) { runOnUiThread(() -> { try { json.put("target_price", nv == null ? JSONObject.NULL : nv); displayResult(json, productUrl); } catch (Exception ignored) {} }); }
+                        });
+                    } catch (Exception ignored) {}
+                }).setNegativeButton("إلغاء", null).show();
+            });
+            tb.addView(ed);
+        }
+        box.addView(tb, Math.min(3, box.getChildCount()));
         cardResult.setVisibility(View.VISIBLE);
     }
 
@@ -807,21 +836,24 @@ public class MainActivity extends AppCompatActivity {
                         try {
                             JSONArray arr = new JSONObject(body).optJSONArray("results");
                             if (arr == null || arr.length() == 0) { Toast.makeText(MainActivity.this, "لا توجد نتائج", Toast.LENGTH_SHORT).show(); return; }
-                            ScrollView sv = new ScrollView(MainActivity.this);
-                            LinearLayout box = new LinearLayout(MainActivity.this);
-                            box.setOrientation(LinearLayout.VERTICAL); box.setPadding(24, 16, 24, 16); sv.addView(box);
+                            ScrollView sv = new ScrollView(MainActivity.this); sv.setBackgroundColor(Color.parseColor("#F1F5F9"));
+                            LinearLayout box = new LinearLayout(MainActivity.this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(20, 16, 20, 16); sv.addView(box);
+                            AlertDialog dlg = new AlertDialog.Builder(MainActivity.this).setTitle("نتائج البحث (" + arr.length() + ")").setView(sv).setPositiveButton("إغلاق", null).create();
                             for (int i = 0; i < arr.length(); i++) {
-                                JSONObject it = arr.getJSONObject(i);
-                                String pUrl = it.optString("url", "");
-                                TextView tv = new TextView(MainActivity.this);
-                                tv.setText("🏪 " + it.optString("store") + "\n" + it.optString("title") + "\n💰 " + it.optDouble("price", 0) + " ج\n👆 اضغط للمراقبة");
-                                tv.setPadding(16, 16, 16, 16); tv.setBackgroundColor(Color.parseColor("#F5F5F5"));
-                                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                                lp.setMargins(0, 0, 0, 12); tv.setLayoutParams(lp);
-                                tv.setOnClickListener(v -> { etProductUrl.setText(pUrl); sendAnalyzeRequest(); });
-                                box.addView(tv);
+                                JSONObject it = arr.getJSONObject(i); String pUrl = it.optString("url", ""), pImg = it.optString("image", "");
+                                LinearLayout row = new LinearLayout(MainActivity.this); row.setOrientation(LinearLayout.HORIZONTAL); row.setPadding(18, 18, 18, 18); row.setBackgroundColor(Color.WHITE);
+                                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2); rlp.setMargins(0, 0, 0, 12); row.setLayoutParams(rlp);
+                                ImageView iv = new ImageView(MainActivity.this); LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(140, 140); ilp.setMargins(0, 0, 16, 0); iv.setLayoutParams(ilp);
+                                if (!pImg.isEmpty() && !pImg.equals("null")) Glide.with(MainActivity.this).load(pImg).into(iv); else iv.setImageResource(android.R.drawable.ic_menu_gallery);
+                                row.addView(iv);
+                                TextView tv = new TextView(MainActivity.this); tv.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+                                tv.setTextColor(Color.parseColor("#111827")); tv.setTextSize(13.5f);
+                                tv.setText("🏪 " + it.optString("store") + "\n" + it.optString("title") + "\n💰 " + it.optDouble("price", 0) + " ج • 👆 اضغط للمراقبة");
+                                row.addView(tv);
+                                row.setOnClickListener(v -> { dlg.dismiss(); etProductUrl.setText(pUrl); sendAnalyzeRequest(); });
+                                box.addView(row);
                             }
-                            new AlertDialog.Builder(MainActivity.this).setTitle("نتائج البحث (" + arr.length() + ")").setView(sv).setPositiveButton("إغلاق", null).show();
+                            dlg.show();
                         } catch (Exception ex) { Toast.makeText(MainActivity.this, "خطأ في النتائج", Toast.LENGTH_SHORT).show(); }
                     });
                 }

@@ -30,7 +30,7 @@ jobs:
       - name: Build Debug APK
         run: |
           set -o pipefail
-          ./gradlew assembleDebug --no-daemon 2>&1 | tee build.log || (
+          ./gradlew assembleDebug --no-daemon --stacktrace --info 2>&1 | tee build.log || (
             echo "=== ERROR SUMMARY ==="
             echo "===== COMPLETE GRADLE ERROR ====="
             sed -n '/What went wrong:/,/^\* Try:/p' build.log

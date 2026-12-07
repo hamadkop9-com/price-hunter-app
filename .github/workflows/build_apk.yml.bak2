@@ -1,0 +1,48 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Generate Gradle Wrapper
+        run: gradle wrapper --gradle-version 8.7 --distribution-type bin --no-daemon
+
+      - name: Build Debug APK
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon 2>&1 | tee build.log || (
+            echo "=== ERROR SUMMARY ==="
+            echo "===== COMPLETE GRADLE ERROR ====="
+            sed -n '/What went wrong:/,/^\* Try:/p' build.log
+            echo "===== AAR METADATA DETAILS ====="
+            grep -n -B 8 -A 12 -E "AAR metadata|requires a dependency|requires libraries|requires compileSdk|minimum compileSdk|checkDebugAarMetadata" build.log || true
+            echo "===== BUILD LOG END ====="
+            tail -n 100 build.log
+            exit 1
+          )
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: price-hunter-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk

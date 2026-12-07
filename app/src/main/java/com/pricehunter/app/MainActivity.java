@@ -63,12 +63,22 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_main);
-        prefs = getSharedPreferences("PriceHunterPrefs", MODE_PRIVATE);
-        initViews();
-        setupListeners();
-        renderHistory();
-        handleIncomingShareIntent(getIntent());
+        try {
+            setContentView(R.layout.activity_main);
+            prefs = getSharedPreferences("PriceHunterPrefs", MODE_PRIVATE);
+            initViews();
+            setupListeners();
+            renderHistory();
+            handleIncomingShareIntent(getIntent());
+        } catch (Throwable t) {
+            TextView errTv = new TextView(this);
+            errTv.setText("CRASH:\n" + android.util.Log.getStackTraceString(t));
+            errTv.setTextIsSelectable(true);
+            errTv.setPadding(32, 64, 32, 32);
+            android.widget.ScrollView sv = new android.widget.ScrollView(this);
+            sv.addView(errTv);
+            setContentView(sv);
+        }
     }
     private void initViews() {
         etProductUrl = findViewById(R.id.etProductUrl);
